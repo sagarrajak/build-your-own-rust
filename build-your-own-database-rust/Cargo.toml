@@ -1,0 +1,21 @@
+[workspace]
+resolver = "2"
+members = [
+    "ch01_files",
+    "ch04_btree",
+    "ch05_btree_delete",
+    "ch06_kv",
+    "ch07_freelist",
+    "ch08_records",
+    "ch09_range",
+    "ch10_secondary",
+    "ch11_transactions",
+    "ch12_concurrency",
+    "ch13_parser",
+    "ch14_sql",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+publish = false

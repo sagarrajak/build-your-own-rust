@@ -1,0 +1,15 @@
+[workspace]
+resolver = "2"
+members = [
+    "ch03_tcp",
+    "ch04_protocol",
+    "ch06_event_loop",
+    "ch07_kv",
+    "ch08_hashtable",
+    "ch09_serialization",
+    "ch10_avl",
+    "ch11_zset",
+    "ch12_timer",
+    "ch13_ttl",
+    "ch14_thread_pool",
+]

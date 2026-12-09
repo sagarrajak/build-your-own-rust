@@ -1,0 +1,306 @@
+//! The copy-on-write B+tree.
+//!
+//! The tree only knows about page numbers and a `PageManager`. All disk IO,
+//! caching, and space reuse live behind that trait, which keeps the tree code
+//! identical from the in-memory chapter to the durable one.
+
+use std::collections::HashSet;
+use std::sync::Arc;
+
+use crate::error::{Error, Result};
+use crate::node::{NodeBuilder, NodeRef, NodeType, split3};
+use crate::page::{PAGE_SIZE, Page, PageId};
+
+pub const MAX_KEY_SIZE: usize = 1000;
+pub const MAX_VAL_SIZE: usize = 3000;
+
+pub trait PageManager {
+    fn get(&self, id: PageId) -> Result<Arc<Page>>;
+    fn alloc(&mut self, page: Page) -> Result<PageId>;
+    fn free(&mut self, id: PageId) -> Result<()>;
+}
+
+#[derive(Default)]
+pub struct BTree {
+    pub root: PageId,
+}
+
+impl BTree {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    pub fn get(&self, pages: &impl PageManager, key: &[u8]) -> Result<Option<Vec<u8>>> {
+        if self.root == PageId::ZERO {
+            return Ok(None);
+        }
+        let mut id = self.root;
+        loop {
+            let page = pages.get(id)?;
+            let node = NodeRef::parse(page.as_bytes())?;
+            let idx = node.search_le(key);
+            match node.kind() {
+                NodeType::Leaf => {
+                    if node.key(idx) == key {
+                        return Ok(Some(node.val(idx).to_vec()));
+                    }
+                    return Ok(None);
+                }
+                NodeType::Internal => id = PageId(node.ptr(idx)),
+            }
+        }
+    }
+
+    pub fn insert(&mut self, pages: &mut impl PageManager, key: &[u8], val: &[u8]) -> Result<()> {
+        check_limits(key, val)?;
+
+        if self.root == PageId::ZERO {
+            let mut builder = NodeBuilder::new(NodeType::Leaf, 2)?;
+            builder.push(0, &[], &[])?;
+            builder.push(0, key, val)?;
+            self.root = alloc_encoded(pages, builder.finish())?;
+            return Ok(());
+        }
+
+        let root_page = pages.get(self.root)?;
+        let encoded = tree_insert(pages, &root_page, key, val)?;
+        let splits = split_node(&encoded)?;
+        pages.free(self.root)?;
+
+        if splits.len() == 1 {
+            self.root = alloc_encoded(pages, splits.into_iter().next().expect("one split"))?;
+            return Ok(());
+        }
+
+        let mut root = NodeBuilder::new(NodeType::Internal, splits.len())?;
+        for bytes in splits {
+            let key0 = NodeRef::parse(&bytes)?.key(0).to_vec();
+            let id = alloc_encoded(pages, bytes)?;
+            root.push(id.0, &key0, &[])?;
+        }
+        self.root = alloc_encoded(pages, root.finish())?;
+        Ok(())
+    }
+
+    pub fn height(&self, pages: &impl PageManager) -> Result<usize> {
+        let mut height = 0;
+        let mut id = self.root;
+        while id != PageId::ZERO {
+            height += 1;
+            let page = pages.get(id)?;
+            let node = NodeRef::parse(page.as_bytes())?;
+            if node.kind() == NodeType::Leaf {
+                break;
+            }
+            id = PageId(node.ptr(0));
+        }
+        Ok(height)
+    }
+
+    pub fn walk(&self, pages: &impl PageManager) -> Result<Vec<(Vec<u8>, Vec<u8>)>> {
+        let mut out = Vec::new();
+        if self.root == PageId::ZERO {
+            return Ok(out);
+        }
+        walk_node(pages, self.root, &mut out)?;
+        for pair in out.windows(2) {
+            if pair[0].0 >= pair[1].0 {
+                return Err(Error::Corrupted("keys are not sorted"));
+            }
+        }
+        Ok(out)
+    }
+
+    pub fn inspect(&self, pages: &impl PageManager) -> Result<TreeStats> {
+        let mut stats = TreeStats::default();
+        if self.root == PageId::ZERO {
+            return Ok(stats);
+        }
+        let mut seen = HashSet::new();
+        inspect_node(pages, self.root, 0, &mut stats, &mut seen)?;
+        if stats.min_leaf_depth != stats.max_leaf_depth {
+            return Err(Error::Corrupted("leaves have different depths"));
+        }
+        stats.height = stats.max_leaf_depth + 1;
+        Ok(stats)
+    }
+}
+
+#[derive(Default, Debug)]
+pub struct TreeStats {
+    pub pages: usize,
+    pub keys: usize,
+    pub height: usize,
+    pub min_leaf_depth: usize,
+    pub max_leaf_depth: usize,
+}
+
+fn tree_insert(
+    pages: &mut impl PageManager,
+    page: &Arc<Page>,
+    key: &[u8],
+    val: &[u8],
+) -> Result<Vec<u8>> {
+    let node = NodeRef::parse(page.as_bytes())?;
+    let idx = node.search_le(key);
+    match node.kind() {
+        NodeType::Leaf => {
+            if node.key(idx) == key {
+                leaf_update(&node, idx, key, val)
+            } else {
+                leaf_insert(&node, idx + 1, key, val)
+            }
+        }
+        NodeType::Internal => {
+            let child_id = PageId(node.ptr(idx));
+            let child = pages.get(child_id)?;
+            let encoded = tree_insert(pages, &child, key, val)?;
+            let splits = split_node(&encoded)?;
+            pages.free(child_id)?;
+            replace_kid(pages, &node, idx, &splits)
+        }
+    }
+}
+
+fn leaf_insert(old: &NodeRef, pos: usize, key: &[u8], val: &[u8]) -> Result<Vec<u8>> {
+    let mut builder = NodeBuilder::new(NodeType::Leaf, old.nkeys() + 1)?;
+    builder.push_range(old, 0, pos)?;
+    builder.push(0, key, val)?;
+    builder.push_range(old, pos, old.nkeys() - pos)?;
+    Ok(builder.finish())
+}
+
+fn leaf_update(old: &NodeRef, idx: usize, key: &[u8], val: &[u8]) -> Result<Vec<u8>> {
+    let mut builder = NodeBuilder::new(NodeType::Leaf, old.nkeys())?;
+    builder.push_range(old, 0, idx)?;
+    builder.push(0, key, val)?;
+    builder.push_range(old, idx + 1, old.nkeys() - idx - 1)?;
+    Ok(builder.finish())
+}
+
+fn replace_kid(
+    pages: &mut impl PageManager,
+    old: &NodeRef,
+    idx: usize,
+    kids: &[Vec<u8>],
+) -> Result<Vec<u8>> {
+    let nkeys = old.nkeys() + kids.len() - 1;
+    let mut builder = NodeBuilder::new(NodeType::Internal, nkeys)?;
+    builder.push_range(old, 0, idx)?;
+    for bytes in kids {
+        let kid = NodeRef::parse(bytes)?;
+        let id = alloc_encoded(pages, bytes.clone())?;
+        builder.push(id.0, kid.key(0), &[])?;
+    }
+    builder.push_range(old, idx + 1, old.nkeys() - idx - 1)?;
+    Ok(builder.finish())
+}
+
+fn split_node(encoded: &[u8]) -> Result<Vec<Vec<u8>>> {
+    let node = NodeRef::parse(encoded)?;
+    split3(&node)
+}
+
+fn alloc_encoded(pages: &mut impl PageManager, bytes: Vec<u8>) -> Result<PageId> {
+    if bytes.len() > PAGE_SIZE {
+        return Err(Error::PageFull {
+            needed: bytes.len(),
+            page: PAGE_SIZE,
+        });
+    }
+    pages.alloc(Page::from_bytes(&bytes)?)
+}
+
+fn walk_node(
+    pages: &impl PageManager,
+    id: PageId,
+    out: &mut Vec<(Vec<u8>, Vec<u8>)>,
+) -> Result<()> {
+    let page = pages.get(id)?;
+    let node = NodeRef::parse(page.as_bytes())?;
+    match node.kind() {
+        NodeType::Leaf => {
+            for i in 0..node.nkeys() {
+                // The empty key is the tree's sentinel, not user data.
+                if !node.key(i).is_empty() {
+                    out.push((node.key(i).to_vec(), node.val(i).to_vec()));
+                }
+            }
+        }
+        NodeType::Internal => {
+            for i in 0..node.nkeys() {
+                walk_node(pages, PageId(node.ptr(i)), out)?;
+            }
+        }
+    }
+    Ok(())
+}
+
+fn inspect_node(
+    pages: &impl PageManager,
+    id: PageId,
+    depth: usize,
+    stats: &mut TreeStats,
+    seen: &mut HashSet<PageId>,
+) -> Result<()> {
+    if !seen.insert(id) {
+        return Err(Error::Corrupted("node is reachable twice"));
+    }
+    let page = pages.get(id)?;
+    let node = NodeRef::parse(page.as_bytes())?;
+    if node.nbytes() > PAGE_SIZE {
+        return Err(Error::Corrupted("node is larger than a page"));
+    }
+    if node.nkeys() == 0 {
+        return Err(Error::Corrupted("non-root node is empty"));
+    }
+    for i in 1..node.nkeys() {
+        if node.key(i - 1) >= node.key(i) {
+            return Err(Error::Corrupted("keys are not sorted"));
+        }
+    }
+
+    stats.pages += 1;
+    stats.keys += node.nkeys();
+    match node.kind() {
+        NodeType::Leaf => {
+            if stats.min_leaf_depth == 0 || depth < stats.min_leaf_depth {
+                stats.min_leaf_depth = depth;
+            }
+            if depth > stats.max_leaf_depth {
+                stats.max_leaf_depth = depth;
+            }
+        }
+        NodeType::Internal => {
+            for i in 0..node.nkeys() {
+                let child_id = PageId(node.ptr(i));
+                inspect_node(pages, child_id, depth + 1, stats, seen)?;
+                let child_page = pages.get(child_id)?;
+                let child = NodeRef::parse(child_page.as_bytes())?;
+                if child.key(0) != node.key(i) {
+                    return Err(Error::Corrupted("parent key does not match child"));
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
+pub fn check_limits(key: &[u8], val: &[u8]) -> Result<()> {
+    if key.is_empty() {
+        return Err(Error::EmptyKey);
+    }
+    if key.len() > MAX_KEY_SIZE {
+        return Err(Error::KeyTooLarge {
+            size: key.len(),
+            max: MAX_KEY_SIZE,
+        });
+    }
+    if val.len() > MAX_VAL_SIZE {
+        return Err(Error::ValueTooLarge {
+            size: val.len(),
+            max: MAX_VAL_SIZE,
+        });
+    }
+    Ok(())
+}

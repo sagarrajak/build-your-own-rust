@@ -1,0 +1,16 @@
+[package]
+name = "ch07_kv"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+nix = { version = "0.30", features = ["poll"] }
+
+[[bin]]
+name = "ch07_server"
+path = "src/bin/server.rs"
+
+[[bin]]
+name = "ch07_client"
+path = "src/bin/client.rs"

@@ -1,0 +1,13 @@
+[package]
+name = "ch03_tcp"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[[bin]]
+name = "ch03_server"
+path = "src/bin/server.rs"
+
+[[bin]]
+name = "ch03_client"
+path = "src/bin/client.rs"

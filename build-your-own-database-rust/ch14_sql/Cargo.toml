@@ -1,0 +1,11 @@
+[package]
+name = "ch14_sql"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+
+[[bin]]
+name = "byodb"
+path = "src/bin/byodb.rs"
