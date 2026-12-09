@@ -1,0 +1,103 @@
+use std::{
+    io::ErrorKind::NetworkDown,
+    time::{Duration, Instant},
+};
+
+mod dedup; // connect the file
+use dedup::remove_dublicate;
+
+use crate::dedup::remove_dublicate_speed;
+
+fn main() {
+    println!("Hello, world!");
+    // number_test();
+    // loop_example();
+    // loop_example_2();
+    let products = [1i64, 2, 3, 4, 5, 6, 7];
+    let newProducst = runnin_product(&products);
+    println!("{:?}", newProducst);
+    new_odd_even_label(&newProducst);
+
+    let first = [3, 1, 3, 2, 1, 4];
+
+    // ref example
+
+    let x = 42;
+    let y = &x;
+
+    let z = x + *y;
+    let w = x + y;
+
+    println!("{}", z);
+    println!("{}", w);
+
+    let out = remove_dublicate(&first);
+    println!("Removed dublicate {:?}", out);
+    let out2 = remove_dublicate_speed(&first);
+    println!("remode dublicate fast {:?}", out2);
+}
+
+fn number_test() {
+    let a: i32 = 10;
+    let b: u16 = 100;
+
+    if a < (b as i32) {
+        println!("THis dont work");
+    }
+
+    let c: f32 = 0.1;
+    let d: f32 = 0.2;
+
+    assert!((c + d - 0.3f32).abs() <= f32::EPSILON);
+
+    let collections = [1, 2, 3, 4, 5, 6];
+    //
+    // for i in 0..&collections.len() {
+    //     println!("{}", collections[i]);
+    // }
+    //
+    for i in &collections {
+        println!("{} ", i);
+    }
+}
+
+fn loop_example() {
+    let mut counter = 0i64;
+    let time_limit = Duration::new(1, 0);
+
+    let start = Instant::now();
+
+    while Instant::now() - start < time_limit {
+        counter += 1;
+    }
+    println!("Counter is {}", counter);
+}
+
+fn is_even(n: i32) -> bool {
+    n % 2 == 0
+}
+
+fn loop_example_2() {
+    let mut out: Vec<bool> = Vec::new();
+    let collections = [1, 2, 3, 4, 5, 6];
+    for i in collections {
+        out.push(is_even(i));
+    }
+    println!("{:?}", out);
+}
+
+fn runnin_product(v: &[i64]) -> Vec<i64> {
+    v.iter()
+        .scan(1i64, |acc, &x| {
+            *acc *= x;
+            Some(*acc)
+        })
+        .collect()
+}
+
+fn new_odd_even_label(v: &[i64]) {
+    let labels: [&str; 6] = std::array::from_fn(|i| if v[i] % 2 == 0 { "Event" } else { "Odd" });
+    println!("{:?} ", labels);
+}
+
+// O(n2)
