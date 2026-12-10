@@ -3,9 +3,15 @@ use std::{
     time::{Duration, Instant},
 };
 
+mod char_frequency;
 mod dedup;
+mod palidron_check;
+mod reverse_word;
+mod rotate_right;
 mod string_example; // connect the file
 use dedup::remove_dublicate;
+use palidron_check::palindrome_works;
+use rotate_right::rotate_right;
 
 use crate::dedup::remove_dublicate_speed;
 use string_example::Trie;
@@ -48,6 +54,20 @@ fn main() {
     println!("Removed dublicate {:?}", out);
     let out2 = remove_dublicate_speed(&first);
     println!("remode dublicate fast {:?}", out2);
+
+    let mut rotate = vec![1, 2, 3, 4, 5, 6, 7, 8];
+    rotate_right(&mut rotate, 3);
+    println!("{:?} roated array", rotate);
+
+    println!("Testing palidron_check");
+    palindrome_works();
+
+    println!("Testing char frequency");
+    char_frequency::char_freq_works();
+
+    println!("Reverse word");
+    reverse_word::reverse_words_works();
+    println!("Revere word all test case pass");
 }
 
 fn number_test() {
