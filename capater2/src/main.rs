@@ -3,13 +3,26 @@ use std::{
     time::{Duration, Instant},
 };
 
-mod dedup; // connect the file
+mod dedup;
+mod string_example; // connect the file
 use dedup::remove_dublicate;
 
 use crate::dedup::remove_dublicate_speed;
+use string_example::Trie;
+
+fn find_works() {
+    let mut t = Trie::default();
+    t.insert("cart");
+    assert!(t.find("cart"));
+    assert!(!t.find("car")); // prefix only
+    assert!(!t.find("cow")); // missing
+    t.insert("car");
+    assert!(t.find("car"));
+}
 
 fn main() {
     println!("Hello, world!");
+    find_works();
     // number_test();
     // loop_example();
     // loop_example_2();
