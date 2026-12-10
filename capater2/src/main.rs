@@ -5,15 +5,17 @@ use std::{
 
 mod char_frequency;
 mod dedup;
+mod group_anagram;
 mod palidron_check;
 mod reverse_word;
 mod rotate_right;
-mod string_example; // connect the file
+mod string_example;
+mod two_sum; // connect the file
 use dedup::remove_dublicate;
 use palidron_check::palindrome_works;
 use rotate_right::rotate_right;
 
-use crate::dedup::remove_dublicate_speed;
+use crate::{dedup::remove_dublicate_speed, two_sum::two_sum_works};
 use string_example::Trie;
 
 fn find_works() {
@@ -68,6 +70,11 @@ fn main() {
     println!("Reverse word");
     reverse_word::reverse_words_works();
     println!("Revere word all test case pass");
+
+    two_sum_works();
+
+    println!("Testing group_anagram");
+    group_anagram::group_anagrams_works();
 }
 
 fn number_test() {
