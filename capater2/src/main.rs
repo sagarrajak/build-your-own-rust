@@ -3,8 +3,11 @@ use std::{
     time::{Duration, Instant},
 };
 
+mod balance_bracket;
 mod char_frequency;
 mod dedup;
+mod distinct_values;
+mod first_unique_char;
 mod group_anagram;
 mod palidron_check;
 mod reverse_word;
@@ -15,7 +18,9 @@ use dedup::remove_dublicate;
 use palidron_check::palindrome_works;
 use rotate_right::rotate_right;
 
-use crate::{dedup::remove_dublicate_speed, two_sum::two_sum_works};
+use crate::{
+    dedup::remove_dublicate_speed, distinct_values::intersection_works, two_sum::two_sum_works,
+};
 use string_example::Trie;
 
 fn find_works() {
@@ -72,9 +77,15 @@ fn main() {
     println!("Revere word all test case pass");
 
     two_sum_works();
+    //
+    // println!("Testing group_anagram");
+    // group_anagram::group_anagrams_works();
 
-    println!("Testing group_anagram");
-    group_anagram::group_anagrams_works();
+    print!("First unique char test");
+    first_unique_char::first_unique_works();
+
+    print!("Intersection works");
+    intersection_works();
 }
 
 fn number_test() {
