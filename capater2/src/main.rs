@@ -2,7 +2,6 @@ use std::{
     io::ErrorKind::NetworkDown,
     time::{Duration, Instant},
 };
-
 mod balance_bracket;
 mod char_frequency;
 mod dedup;
@@ -10,6 +9,7 @@ mod distinct_values;
 mod first_unique_char;
 mod group_anagram;
 mod palidron_check;
+mod reverse_polish_roatation;
 mod reverse_word;
 mod rotate_right;
 mod string_example;
@@ -19,7 +19,10 @@ use palidron_check::palindrome_works;
 use rotate_right::rotate_right;
 
 use crate::{
-    dedup::remove_dublicate_speed, distinct_values::intersection_works, two_sum::two_sum_works,
+    dedup::remove_dublicate_speed,
+    distinct_values::intersection_works,
+    reverse_polish_roatation::{eval_rpn_works, reverse_polish_rotation},
+    two_sum::two_sum_works,
 };
 use string_example::Trie;
 
@@ -86,6 +89,12 @@ fn main() {
 
     print!("Intersection works");
     intersection_works();
+
+    print!("Testing balanced bracket");
+    balance_bracket::balanced_brackets_work();
+
+    print!("Testing reverese polish operation");
+    eval_rpn_works();
 }
 
 fn number_test() {
