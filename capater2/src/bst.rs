@@ -7,7 +7,7 @@ pub struct  Node {
 }
 
 
-impl Node {
+pub impl Node {
     pub fn new(i32) -> Self {
         Node {val, left: Node, right: Node}
     }

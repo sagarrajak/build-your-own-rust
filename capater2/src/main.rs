@@ -3,6 +3,7 @@ use std::{
     time::{Duration, Instant},
 };
 mod balance_bracket;
+mod bst;
 mod char_frequency;
 mod dedup;
 mod distinct_values;
@@ -14,6 +15,7 @@ mod reverse_word;
 mod rotate_right;
 mod string_example;
 mod two_sum; // connect the file
+
 use dedup::remove_dublicate;
 use palidron_check::palindrome_works;
 use rotate_right::rotate_right;
